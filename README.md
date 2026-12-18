@@ -1,386 +1,232 @@
-# Two factor authentication for Devise
-## This is a fork of the orignal two_factor_authentication plugin for devise from Houdini/two_factor_authentication
-## It is currently under recombobulation, so a some of the below documentation is incorrect. 
-## I will attept to have the readme redone on some level by 11/21/2022 - JP
-<!---
-[![Gitter](https://badges.gitter.im/Join%20Chat.svg)](https://gitter.im/Houdini/two_factor_authentication?utm_source=badge&utm_medium=badge&utm_campaign=pr-badge&utm_content=badge)
+# devise_xfactor_authentication
 
-[![Build Status](https://travis-ci.org/Houdini/two_factor_authentication.svg?branch=master)](https://travis-ci.org/Houdini/two_factor_authentication)
-[![Code Climate](https://codeclimate.com/github/Houdini/two_factor_authentication.svg)](https://codeclimate.com/github/Houdini/two_factor_authentication)
---->
+Two-factor authentication for [Devise](https://github.com/heartcombo/devise).
+After a user signs in with their password, they are sent a one-time code and
+must enter it before they can use the app. You decide how the code is
+delivered (email, text message, anything else) by writing one method.
 
+This is a fork of
+[Houdini/two_factor_authentication](https://github.com/Houdini/two_factor_authentication),
+renamed and reworked so that two-factor can be turned on per user.
 
+Requires Devise 4 and Rails 5.0 or newer, including Rails 8.
 
 ## Features
-* Currently Supports sending of OTP codes directly to the user
-* Ability to turn on second factor autnenication on a per user basis
-<!-- * Support for 2 types of OTP codes
- 1. Codes delivered directly to the user
- 2. TOTP (Google Authenticator) codes based on a shared secret (HMAC) -->
-* Configurable OTP code digit length
-* Configurable max login attempts
-<!-- * Customizable logic to determine if a user needs two factor authentication -->
-* Configurable period where users won't be asked for 2FA again
-<!--* Option to encrypt the TOTP secret in the database, with iv and salt -->
 
-## Configuration
+- One-time codes sent directly to the user, by a delivery method you write
+- Two-factor turned on or off per user (`uses_two_factor` column)
+- Configurable code length and how long a code stays valid
+- Configurable number of failed attempts before the user is signed out
+- "Resend code" link on the code page
+- Optional cookie so a trusted browser isn't asked again for a set period
 
-### Initial Setup
-Devise must be installed and set up.
-In a Rails environment, require the gem in your Gemfile:
+## Installation
 
-    gem 'devise_xfactor_authentication'
+Devise must already be installed and set up.
 
-Once that's done, run:
-
-    bundle install
-
-### Installation
-
-#### Automatic initial setup
-
-To set up the model and database migration file automatically, run the
-following command:
-
-  rails g two_factor_authentication MODEL
-Where MODEL is your model name (e.g. User or Admin). This generator will add
-`:devise_xfactor_authenticatable` to your model's Devise options and create a
-migration in `db/migrate/`, which will add the following columns to your table:
-
-- `:second_factor_attempts_count`
-- `:encrypted_otp_secret_key`
-- `:encrypted_otp_secret_key_iv`
-- `:encrypted_otp_secret_key_salt`
-- `:direct_otp`
-- `:direct_otp_sent_at`
-- `:totp_timestamp`
-- `:otp_secret_key`
-- `:uses_two_factor`
-
-  run: rake db:migrate
-
-Add the following line to your model to fully enable two-factor auth:
-
-    has_one_time_password(encrypted: true)
-
-Set config values in `config/initializers/devise.rb`:
+Add the gem to your Gemfile and install it:
 
 ```ruby
-config.max_login_attempts = 3  # Maximum second factor attempts count.
-config.allowed_otp_drift_seconds = 30  # Allowed TOTP time drift between client and server.
-config.otp_length = 6  # TOTP code length
-config.direct_otp_valid_for = 5.minutes  # Time before direct OTP becomes invalid
-config.direct_otp_length = 6  # Direct OTP code length
-config.remember_otp_session_for_seconds = 30.days  # Time before browser has to perform 2fA again. Default is 0.
-config.otp_secret_encryption_key = ENV['OTP_SECRET_ENCRYPTION_KEY']
-config.second_factor_resource_id = 'id' # Field or method name used to set value for 2fA remember cookie
-config.delete_cookie_on_logout = false # Delete cookie when user signs out, to force 2fA again on login
+gem 'devise_xfactor_authentication'
 ```
 
-You an also set some of them in your controller as follows an example for a User model:
+```sh
+bundle install
+```
 
+Run the generator for your Devise model (usually `User`):
 
-<!--
-The `otp_secret_encryption_key` must be a random key that is not stored in the
-DB, and is not checked in to your repo. It is recommended to store it in an
-environment variable, and you can generate it with `bundle exec rake secret`.
+```sh
+rails generate devise_xfactor_authentication User
+rails db:migrate
+```
 
-Override the method in your model in order to send direct OTP codes. This is
-automatically called when a user logs in unless they have TOTP enabled (see
-below):
+The generator does two things:
+
+1. Adds `:devise_xfactor_authenticatable` to the `devise` line in your model.
+2. Creates a migration that adds these columns:
+
+| Column | Type | Purpose |
+|---|---|---|
+| `second_factor_attempts_count` | integer, default 0 | Failed code attempts |
+| `direct_otp` | string | The code most recently sent |
+| `direct_otp_sent_at` | datetime | When it was sent (used for expiry) |
+| `uses_two_factor` | boolean, default false | Whether this user needs a code |
+| `encrypted_otp_secret_key`, `encrypted_otp_secret_key_iv`, `encrypted_otp_secret_key_salt`, `otp_secret_key`, `totp_timestamp` | string / timestamp | Authenticator-app support inherited from the original gem (see below) |
+
+## Setting up your model
 
 ```ruby
-def send_two_factor_authentication_code(code)
-  # Send code via SMS, etc.
-end
-```
+class User < ApplicationRecord
+  devise :devise_xfactor_authenticatable, :database_authenticatable,
+         :recoverable, :rememberable, :validatable
 
-### Customisation and Usage
+  has_one_time_password(encrypted: true)
 
-By default, second factor authentication is required for each user. You can
-change that by overriding the following method in your model:
+  # Required: deliver the code. Called after each successful password sign-in
+  # (for users who need two-factor) and when "Resend code" is clicked.
+  def send_devise_xfactor_authentication_code(code)
+    TwoFactorMailer.with(user: self, code: code).code_email.deliver_now
+  end
 
-```ruby
-def need_two_factor_authentication?(request)
-  request.ip != '127.0.0.1'
-end
-```
-
-In the example above, two factor authentication will not be required for local
-users.
-
-This gem is compatible with [Google Authenticator](https://support.google.com/accounts/answer/1066447?hl=en).
-To enable this a shared secret must be generated by invoking the following
-method on your model:
-
-```ruby
-user.generate_totp_secret
-```
-
-This must then be shared via a provisioning uri:
-
-```ruby
-user.provisioning_uri # This assumes a user model with an email attribute
-```
-
-This provisioning uri can then be turned in to a QR code if desired so that
-users may add the app to Google Authenticator easily.  Once this is done, they
-may retrieve a one-time password directly from the Google Authenticator app.
-
-#### Overriding the view
-
-The default view that shows the form can be overridden by adding a
-file named `show.html.erb` (or `show.html.haml` if you prefer HAML)
-inside `app/views/devise/two_factor_authentication/` and customizing it.
-Below is an example using ERB:
-
-
-```html
-<h2>Hi, you received a code by email, please enter it below, thanks!</h2>
-
-<%= form_tag([resource_name, :two_factor_authentication], :method => :put) do %>
-  <%= text_field_tag :code %>
-  <%= submit_tag "Log in!" %>
-<% end %>
-
-<%= link_to "Sign out", destroy_user_session_path, :method => :delete %>
-```
-
-#### Upgrading from version 1.X to 2.X
-
-The following database fields are new in version 2.
-
-- `direct_otp`
-- `direct_otp_sent_at`
-- `totp_timestamp`
-
-To add them, generate a migration such as:
-
-    $ rails g migration AddTwoFactorFieldsToUsers direct_otp:string direct_otp_sent_at:datetime totp_timestamp:timestamp
-
-The `otp_secret_key` is only required for users who use TOTP (Google Authenticator) codes,
-so unless it has been shared with the user it should be set to `nil`.  The
-following pseudo-code is an example of how this might be done:
-
-```ruby
-User.find_each do |user| do
-  if !uses_authenticator_app(user)
-    user.otp_secret_key = nil
-    user.save!
+  # Optional: decide who needs a code. The default asks every user.
+  def need_devise_xfactor_authentication?(request)
+    uses_two_factor?
   end
 end
 ```
 
-#### Adding the TOTP encryption option to an existing app
+`send_devise_xfactor_authentication_code` has no default and raises
+`NotImplementedError` until you define it.
 
-If you've already been using this gem, and want to start encrypting the OTP
-secret key in the database (recommended), you'll need to perform the following
-steps:
+`uses_two_factor` controls two things: whether
+`need_devise_xfactor_authentication?` (as written above) asks for a code, and
+whether the code page lets the user straight through. Set it to `true` for
+each user who should use two-factor.
 
-1. Generate a migration to add the necessary columns to your model's table:
+## Configuration
 
-   ```
-   rails g migration AddEncryptionFieldsToUsers encrypted_otp_secret_key:string:index encrypted_otp_secret_key_iv:string encrypted_otp_secret_key_salt:string
-   ```
+Set these in `config/initializers/devise.rb`. The values shown are the
+defaults.
 
-   Open your migration file (it will be in the `db/migrate` directory and will be
-   named something like `20151230163930_add_encryption_fields_to_users.rb`), and
-   add `unique: true` to the `add_index` line so that it looks like this:
+```ruby
+Devise.setup do |config|
+  config.max_login_attempts = 3                  # failed codes before sign-out
+  config.direct_otp_length = 6                   # digits in a sent code
+  config.direct_otp_valid_for = 5.minutes        # how long a sent code works
+  config.remember_otp_session_for_seconds = 0    # e.g. 30.days to skip 2FA on a trusted browser; 0 = always ask
+  config.second_factor_resource_id = 'id'        # field used in the remember cookie
+  config.delete_cookie_on_logout = false         # true = ask again after sign-out
+  config.otp_secret_encryption_key = ''          # only for authenticator apps with encrypted: true
+end
+```
 
-   ```ruby
-   add_index :users, :encrypted_otp_secret_key, unique: true
-   ```
-   Save the file.
+Most of them can also be set on the model, for example
+`self.direct_otp_valid_for = 10.minutes` inside `User`.
 
-2. Run the migration: `bundle exec rake db:migrate`
+Keep `otp_secret_encryption_key` out of your code: load it from Rails
+credentials or an environment variable.
 
-2. Update the gem: `bundle update two_factor_authentication`
+## How sign-in works
 
-3. Add `encrypted: true` to `has_one_time_password` in your model.
-   For example: `has_one_time_password(encrypted: true)`
+1. The user signs in with their password as normal.
+2. If `need_devise_xfactor_authentication?` returns true, a code is generated,
+   saved to `direct_otp`, and passed to `send_devise_xfactor_authentication_code`.
+3. Every request outside Devise's own controllers redirects to the code page
+   (`/users/devise_xfactor_authentication`) until the code is entered. Non-HTML
+   requests get `401 Unauthorized`.
+4. A correct code clears `direct_otp` and resets the attempt count, and the
+   user goes on to the page they were heading for.
+5. A wrong code adds one to `second_factor_attempts_count`. Once it reaches
+   `max_login_attempts`, the user is signed out and shown a "contact your
+   administrator" page. Reset the count to `0` to let them try again.
 
-4. Generate a migration to populate the new encryption fields:
-   ```
-   rails g migration PopulateEncryptedOtpFields
-   ```
+## Routes
 
-   Open the generated file, and replace its contents with the following:
-   ```ruby
-   class PopulateEncryptedOtpFields < ActiveRecord::Migration
-     def up
-       User.reset_column_information
+Added automatically by `devise_for`. For a `User` model:
 
-       User.find_each do |user|
-         user.otp_secret_key = user.read_attribute('otp_secret_key')
-         user.save!
-       end
-     end
+| Helper | Request | Action |
+|---|---|---|
+| `user_devise_xfactor_authentication_path` | `GET` | Code entry page |
+| `user_devise_xfactor_authentication_path` | `PUT`/`PATCH` | Submit the code (`params[:code]`) |
+| `resend_code_user_devise_xfactor_authentication_path` | `GET` | Send a new code |
 
-     def down
-       User.reset_column_information
+## Customizing
 
-       User.find_each do |user|
-         user.otp_secret_key = ROTP::Base32.random_base32
-         user.save!
-       end
-     end
-   end
-   ```
+### Views
 
-5. Generate a migration to remove the `:otp_secret_key` column:
-   ```
-   rails g migration RemoveOtpSecretKeyFromUsers otp_secret_key:string
-   ```
+Copy the gem's views into your app and edit them:
 
-6. Run the migrations: `bundle exec rake db:migrate`
+- `app/views/devise/devise_xfactor_authentication/show.html.erb` (code entry)
+- `app/views/devise/devise_xfactor_authentication/max_login_attempts_reached.html.erb`
 
-If, for some reason, you want to switch back to the old non-encrypted version,
-use these steps:
+The form must `PUT` a `code` parameter:
 
-1. Remove `(encrypted: true)` from `has_one_time_password`
+```erb
+<%= form_tag([resource_name, :devise_xfactor_authentication], method: :put) do %>
+  <%= text_field_tag :code, nil, autocomplete: 'one-time-code' %>
+  <%= submit_tag 'Verify' %>
+<% end %>
 
-2. Roll back the last 3 migrations (assuming you haven't added any new ones
-after them):
-   ```
-   bundle exec rake db:rollback STEP=3
-   ```
+<%= link_to 'Resend code', send("resend_code_#{resource_name}_devise_xfactor_authentication_path") %>
+```
 
-#### Critical Security Note! Add before_action to your user registration controllers
+### Controller
 
-You should have a file registrations_controller.rb in your controllers folder
-to overwrite/customize user registrations. It should include the lines below, for 2FA protection of user model updates, meaning that users can only access the users/edit page after confirming 2FA fully, not simply by logging in. Otherwise the entire 2FA system can be bypassed!
+Subclass the controller and point Devise at it:
 
-   ```ruby
-   class RegistrationsController < Devise::RegistrationsController
-     before_action :confirm_two_factor_authenticated, except: [:new, :create, :cancel]
-   
-     protected
-   
-     def confirm_two_factor_authenticated
-       return if is_fully_authenticated?
+```ruby
+# config/routes.rb
+devise_for :users, controllers: {
+  devise_xfactor_authentication: 'users/devise_xfactor_authentication'
+}
+```
 
-       flash[:error] = t('devise.errors.messages.user_not_authenticated')
-       redirect_to user_two_factor_authentication_url
-     end
-   end
-   ```
+```ruby
+# app/controllers/users/devise_xfactor_authentication_controller.rb
+class Users::DeviseXfactorAuthenticationController < Devise::DeviseXfactorAuthenticationController
+end
+```
 
-#### Critical Security Note! Add 2FA validation to your custom user actions
+### Messages
 
-Make sure you are passing the 2FA secret codes securely and checking for them upon critical user actions, such as API key updates, user email or pgp pubkey updates, or any other changess to private/secure account-related details. Validate the secret during the initial 2FA key/secret verification by the user also, of course.
+Flash messages use these I18n keys. English, German, Spanish, French and
+Russian are included.
 
- For example, a simple account_controller.rb may look something like this:
+```yaml
+en:
+  devise:
+    devise_xfactor_authentication:
+      success: "Two factor authentication successful."
+      attempt_failed: "Attempt failed."
+      does_not_use_two_factor: "Signed in successfully."
+      max_login_attempts_reached: "Access completely denied as you have reached your attempts limit"
+      contact_administrator: "Please contact your system administrator."
+      code_has_been_sent: "Your authentication code has been sent."
+```
 
-   ```
-   require 'json'
+## Security notes
 
-   class AccountController < ApplicationController
-     before_action :require_signed_in!
-     before_action :authenticate_user!
-     respond_to :html, :json
-     
-     def account_API
-       resp = {}
-       begin       
-         if(account_params["twoFAKey"] && account_params["twoFASecret"])
-           current_user.otp_secret_key = account_params["twoFAKey"]
-           if(current_user.authenticate_totp(account_params["twoFASecret"]))
-             # user has validated their temporary 2FA code, save it to their account, enable 2FA on this account
-             current_user.save!
-             resp['success'] = "passed 2FA validation!"
-           else
-             resp['error'] = "failed 2FA validation!"
-           end
-         elsif(param[:userAccountStuff] && param[:userAccountWidget])
-           #before updating important user account stuff and widgets,
-           #check to see that the 2FA secret has also been passed in, and verify it...
-           if(account_params["twoFASecret"] && current_user.totp_enabled? && current_user.authenticate_totp(account_params["twoFASecret"]))
-             # user has passed 2FA checks, do cool user account stuff here
-             ...
-           else 
-             # user failed 2FA check! No cool user stuff happens!             
-              resp[error] = 'You failed 2FA validation!'
-           end
-           
-             ...
-           end
-         else
-           resp['error'] = 'unknown format error, not saved!'  
-         end
-       rescue Exception => e
-         puts "WARNING: account api threw error : '#{e}' for user #{current_user.username}"
-         #print "error trace: #{e.backtrace}\n"
-         resp['error'] = "unanticipated server response"
-       end
-       render json: resp.to_json
-     end
-   
-     def account_params
-       params.require(:twoFA).permit(:userAccountStuff, :userAcountWidget, :twoFAKey, :twoFASecret)
-     end
-   end   
-   ```
+- **Protect account changes.** Devise's own controllers (registrations,
+  passwords) are not blocked while a code is pending, so a user who has only
+  entered their password could reach the edit-account page. Block that in
+  your registrations controller:
 
+  ```ruby
+  class Users::RegistrationsController < Devise::RegistrationsController
+    before_action :confirm_two_factor_authenticated, except: [:new, :create, :cancel]
 
-### Example App
+    private
 
-[TwoFactorAuthenticationExample](https://github.com/Houdini/TwoFactorAuthenticationExample)
+    def confirm_two_factor_authenticated
+      return if is_fully_authenticated?
 
+      redirect_to user_devise_xfactor_authentication_path
+    end
+  end
+  ```
 
-### Example user actions
+  `is_fully_authenticated?` checks the `user` scope only.
 
-to use an ENV VAR for the 2FA encryption key:
+- **Keep codes out of logs.** Add `:code` to `config.filter_parameters`;
+  Rails' default filters don't match it.
 
-config.otp_secret_encryption_key = ENV['OTP_SECRET_ENCRYPTION_KEY']
+## Authenticator apps (TOTP)
 
-to set up TOTP for Google Authenticator for user:
+The original gem's authenticator-app support (`generate_totp_secret`,
+`provisioning_uri`, `authenticate_totp`, encrypted secrets) is still in the
+code, but this fork is built around sent codes and that path is not
+maintained or tested here. If a user has an `otp_secret_key`, no code is sent
+at sign-in and the code page asks for the authenticator code instead. To
+switch it off entirely, define `totp_enabled?` in your model to return
+`false`.
 
-   ```
-   current_user.otp_secret_key =  current_user.generate_totp_secret
-   current_user.save!
-   ```
-   
-( encrypted db fields are set upon user model save action,
-rails c access relies on setting env var: OTP_SECRET_ENCRYPTION_KEY )
+## Changes in this fork
 
-to check if user has input the correct code (from the QR display page)
-before saving the user model:
+- **2.2.24:** works with Rails 8 (the route no longer lists `resend_code`
+  under `only:`, which Rails 8 rejects); the generator works on Ruby 3.2+.
 
-   ```
-   current_user.authenticate_totp('123456')
-   ```
+## License
 
-additional note:
- 
-   ```
-   current_user.otp_secret_key
-   ```
-   
-This returns the OTP secret key in plaintext for the user (if you have set the env var) in the console
-the string used for generating the QR given to the user for their Google Auth is something like:
-
-otpauth://totp/LABEL?secret=p6wwetjnkjnrcmpd    (example secret used here)
-
-where LABEL should be something like "example.com (Username)", which shows up in their GA app to remind them the code is for example.com
-
-this returns true or false with an allowed_otp_drift_seconds 'grace period'
-
-to set TOTP to DISABLED for a user account:
-
-   ```
-   current_user.second_factor_attempts_count=nil
-   current_user.encrypted_otp_secret_key=nil
-   current_user.encrypted_otp_secret_key_iv=nil
-   current_user.encrypted_otp_secret_key_salt=nil
-   current_user.direct_otp=nil
-   current_user.direct_otp_sent_at=nil
-   current_user.totp_timestamp=nil
-   current_user.direct_otp=nil
-   current_user.otp_secret_key=nil
-   current_user.otp_confirmed=nil
-   current_user.save! (if in ruby code instead of console)
-   current_user.direct_otp? => false
-   current_user.totp_enabled? => false
-   ```
--->   
-
+MIT. See [LICENSE](LICENSE). Originally written by Dmitrii Golub and the
+two_factor_authentication contributors.

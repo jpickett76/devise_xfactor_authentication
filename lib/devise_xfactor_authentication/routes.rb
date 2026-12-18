@@ -4,7 +4,7 @@ module ActionDispatch::Routing
 
       def devise_devise_xfactor_authentication(mapping, controllers)
         resource :devise_xfactor_authentication, 
-        :only => [:show, :update, :resend_code], 
+        :only => [:show, :update],
         :path => mapping.path_names[:devise_xfactor_authentication], 
         :controller => controllers[:devise_xfactor_authentication] do
           collection { get "resend_code" }  

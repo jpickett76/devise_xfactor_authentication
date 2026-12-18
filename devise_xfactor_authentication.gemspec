@@ -5,6 +5,7 @@ require "devise_xfactor_authentication/version"
 Gem::Specification.new do |s|
   s.name        = "devise_xfactor_authentication"
   s.version     = DeviseXfactorAuthentication::VERSION.dup
+  s.license     = "MIT"
   s.authors     = ["Jonathon Pickett"]
   s.email       = ["jpickett76@gmail.com"]
   s.homepage    = "https://github.com/jpickett76/devise_xfactor_authentication"
