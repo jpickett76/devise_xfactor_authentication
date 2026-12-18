@@ -1,3 +1,3 @@
 module DeviseXfactorAuthentication
-  VERSION = "2.2.24".freeze
+  VERSION = "2.2.25".freeze
 end

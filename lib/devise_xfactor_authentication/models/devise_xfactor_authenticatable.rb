@@ -30,7 +30,8 @@ module Devise
         end
 
         def authenticate_direct_otp(code)
-          return false if direct_otp.nil? || direct_otp != code || direct_otp_expired?
+          return false if direct_otp.nil? || direct_otp_expired?
+          return false unless ActiveSupport::SecurityUtils.secure_compare(direct_otp, code.to_s)
           clear_direct_otp
           true
         end
@@ -58,8 +59,10 @@ module Devise
           ROTP::TOTP.new(totp_secret, options).provisioning_uri(account)
         end
 
+        # Only users with uses_two_factor set are asked for a code. Models
+        # without that column ask every user, as before.
         def need_devise_xfactor_authentication?(request)
-          true
+          respond_to?(:uses_two_factor?) ? uses_two_factor? : true
         end
 
         def send_new_otp(options = {})

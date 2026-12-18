@@ -10,12 +10,13 @@ module AuthenticatedModelHelper
   end
 
   def create_admin
-    Admin.create!(valid_attributes.except(:nickname))
+    Admin.create!(valid_attributes.except(:nickname, :uses_two_factor))
   end
 
   def valid_attributes(attributes={})
     {
       nickname: 'Marissa',
+      uses_two_factor: true,
       email: generate_unique_email,
       password: 'password',
       password_confirmation: 'password'
@@ -50,6 +51,7 @@ module AuthenticatedModelHelper
           t.string    'direct_otp'
           t.datetime  'direct_otp_sent_at'
           t.timestamp 'totp_timestamp'
+          t.boolean   'uses_two_factor', default: false
         end
       end
     end

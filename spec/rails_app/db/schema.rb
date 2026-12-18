@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema.define(version: 2016_02_09_032439) do
+ActiveRecord::Schema.define(version: 2026_12_18_000000) do
 
   create_table "admins", force: :cascade do |t|
     t.string "email", default: "", null: false
@@ -47,6 +47,11 @@ ActiveRecord::Schema.define(version: 2016_02_09_032439) do
     t.string "encrypted_otp_secret_key"
     t.string "encrypted_otp_secret_key_iv"
     t.string "encrypted_otp_secret_key_salt"
+    t.string "otp_secret_key"
+    t.string "direct_otp"
+    t.datetime "direct_otp_sent_at"
+    t.timestamp "totp_timestamp"
+    t.boolean "uses_two_factor", default: false
     t.index ["email"], name: "index_users_on_email", unique: true
     t.index ["encrypted_otp_secret_key"], name: "index_users_on_encrypted_otp_secret_key", unique: true
     t.index ["reset_password_token"], name: "index_users_on_reset_password_token", unique: true

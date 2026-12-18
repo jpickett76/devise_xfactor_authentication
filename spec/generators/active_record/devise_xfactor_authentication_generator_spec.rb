@@ -23,7 +23,7 @@ describe ActiveRecord::Generators::DeviseXfactorAuthenticationGenerator, type: :
     describe 'the migration' do
       subject { migration_file('db/migrate/devise_xfactor_authentication_add_to_users.rb') }
 
-      it { is_expected.to exist }
+      it { expect(File).to exist(subject) }
       it { is_expected.to be_a_migration }
       it { is_expected.to contain /def change/ }
       it { is_expected.to contain /add_column :users, :second_factor_attempts_count, :integer, default: 0/ }

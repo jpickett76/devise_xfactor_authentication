@@ -66,6 +66,26 @@ describe Devise::Models::DeviseXfactorAuthenticatable do
         expect(instance.authenticate_direct_otp(instance.direct_otp)).to eq(true)
         expect(instance.authenticate_direct_otp(instance.direct_otp)).to eq(false)
       end
+
+      it 'rejects a nil code' do
+        expect(instance.authenticate_direct_otp(nil)).to eq(false)
+      end
+    end
+  end
+
+  describe '#need_devise_xfactor_authentication?' do
+    it 'is true for models without a uses_two_factor column' do
+      expect(build_guest_user.need_devise_xfactor_authentication?(nil)).to eq(true)
+    end
+
+    it 'is true when uses_two_factor is set' do
+      user = create_user('encrypted', uses_two_factor: true)
+      expect(user.need_devise_xfactor_authentication?(nil)).to eq(true)
+    end
+
+    it 'is false when uses_two_factor is not set' do
+      user = create_user('encrypted', uses_two_factor: false)
+      expect(user.need_devise_xfactor_authentication?(nil)).to eq(false)
     end
   end
 
@@ -138,7 +158,7 @@ describe Devise::Models::DeviseXfactorAuthenticatable do
 
         it "returns uri with user's email" do
           expect(instance.provisioning_uri).
-            to match(%r{otpauth://totp/houdini@example.com\?secret=\w{32}})
+            to match(%r{otpauth://totp/houdini(@|%40)example.com\?secret=\w{32}})
         end
 
         it 'returns uri with issuer option' do

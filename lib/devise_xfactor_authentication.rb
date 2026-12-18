@@ -33,6 +33,7 @@ module Devise
   mattr_accessor :delete_cookie_on_logout
   @@delete_cookie_on_logout = false
 
+  # Unused. Kept so existing initializers that set them keep working.
   mattr_accessor :twilio_account_sid
   @@twilio_account_sid = ''
 

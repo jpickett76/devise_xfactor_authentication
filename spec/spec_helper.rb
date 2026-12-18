@@ -2,6 +2,10 @@ ENV["RAILS_ENV"] ||= "test"
 require File.expand_path("../rails_app/config/environment.rb",  __FILE__)
 
 require 'rspec/rails'
+
+ActiveRecord::Migration.suppress_messages do
+  load File.expand_path('../rails_app/db/schema.rb', __FILE__)
+end
 require 'timecop'
 require 'rack_session_access/capybara'
 

@@ -9,25 +9,19 @@ Gem::Specification.new do |s|
   s.authors     = ["Jonathon Pickett"]
   s.email       = ["jpickett76@gmail.com"]
   s.homepage    = "https://github.com/jpickett76/devise_xfactor_authentication"
-  s.summary     =  %q{Two factor authentication plugin for devise forked from Houdini/two_factor_authentication}
+  s.summary     = %q{Per-user two-factor authentication for Devise}
   s.description = <<-EOF
-    ### Features ###
-    * control sms code pattern
-    * configure max login attempts
-    * per user level control if he really need two factor authentication
-    * your own sms logic
+    Two-factor authentication for Devise. After signing in with a password,
+    users who have two-factor turned on are sent a one-time code, delivered
+    by a method you write (email, text message, or anything else), and must
+    enter it before continuing. Forked from Houdini/two_factor_authentication.
   EOF
 
-  #s.rubyforge_project = "devise_xfactor_authentication"
-
-  s.files         = `git ls-files`.split("\n")
-  s.test_files    = `git ls-files -- {test,spec,features}/*`.split("\n")
-  s.executables   = `git ls-files -- bin/*`.split("\n").map{ |f| File.basename(f) }
+  s.files         = Dir["{app,config,lib}/**/*", "LICENSE", "README.md", "CHANGELOG.md"]
   s.require_paths = ["lib"]
 
   s.add_runtime_dependency 'rails', '>= 5.0'
   s.add_runtime_dependency 'devise', '>= 4'
-  s.add_runtime_dependency 'randexp', '>= 0.1'
   s.add_runtime_dependency 'rotp', '>= 6.0.0'
   s.add_runtime_dependency 'encryptor', '>= 3.0.0'
 

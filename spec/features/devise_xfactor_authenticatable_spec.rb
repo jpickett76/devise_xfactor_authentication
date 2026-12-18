@@ -94,8 +94,15 @@ feature "User of two factor authentication" do
       expect(page).to have_content("You are signed out")
     end
 
+    scenario "can sign out from the code page" do
+      visit user_devise_xfactor_authentication_path
+      click_button "Sign out"
+
+      expect(page).to have_content("You are signed out")
+    end
+
     scenario "cannot retry authentication after max attempts" do
-      user.update(:second_factor_attempts_count, User.max_login_attempts)
+      user.update(second_factor_attempts_count: User.max_login_attempts)
 
       visit user_devise_xfactor_authentication_path
 
@@ -192,6 +199,20 @@ feature "User of two factor authentication" do
       session_hash = { 'need_devise_xfactor_authentication' => true }
 
       expect(page.get_rack_session_key('warden.user.user.session')).to eq session_hash
+    end
+  end
+
+  context 'user without two-factor turned on' do
+    let(:user) { create_user('encrypted', uses_two_factor: false) }
+
+    scenario 'is not sent a code or asked for one' do
+      visit new_user_session_path
+      complete_sign_in_form_for(user)
+
+      expect(SMSProvider.messages).to be_empty
+
+      visit dashboard_path
+      expect(page).to have_content('Your Personal Dashboard')
     end
   end
 

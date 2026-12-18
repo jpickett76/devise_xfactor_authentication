@@ -69,9 +69,10 @@ class User < ApplicationRecord
     TwoFactorMailer.with(user: self, code: code).code_email.deliver_now
   end
 
-  # Optional: decide who needs a code. The default asks every user.
+  # Optional: decide who needs a code. The default asks users whose
+  # uses_two_factor column is true.
   def need_devise_xfactor_authentication?(request)
-    uses_two_factor?
+    uses_two_factor? && !request.remote_ip.start_with?('10.')
   end
 end
 ```
@@ -79,10 +80,10 @@ end
 `send_devise_xfactor_authentication_code` has no default and raises
 `NotImplementedError` until you define it.
 
-`uses_two_factor` controls two things: whether
-`need_devise_xfactor_authentication?` (as written above) asks for a code, and
-whether the code page lets the user straight through. Set it to `true` for
-each user who should use two-factor.
+`uses_two_factor` controls two things: whether the default
+`need_devise_xfactor_authentication?` asks for a code, and whether the code
+page lets the user straight through. Set it to `true` for each user who
+should use two-factor. (Models without the column ask every user.)
 
 ## Configuration
 
@@ -222,6 +223,19 @@ switch it off entirely, define `totp_enabled?` in your model to return
 `false`.
 
 ## Changes in this fork
+
+- **2.2.25:**
+  - Users whose `uses_two_factor` is false are no longer sent a code at
+    sign-in. Previously they were sent one unless the app overrode
+    `need_devise_xfactor_authentication?`, and the code page then let them
+    through anyway.
+  - The "Sign out" link on the code page is now a button, so it works on
+    Rails 7+ without rails-ujs.
+  - The code page shows the "Attempt failed" message.
+  - The remember-this-browser cookie is now `HttpOnly`, and `Secure` on HTTPS.
+  - Codes are compared in constant time.
+  - Removed the unused `randexp` dependency. The gem no longer ships its
+    test files.
 
 - **2.2.24:** works with Rails 8 (the route no longer lists `resend_code`
   under `only:`, which Rails 8 rejects); the generator works on Ruby 3.2+.

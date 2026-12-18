@@ -1,6 +1,6 @@
 source 'https://rubygems.org'
 
-# Specify your gem's dependencies in devise_ip_filter.gemspec
+# Specify your gem's dependencies in devise_xfactor_authentication.gemspec
 gemspec
 
 rails_version = ENV["RAILS_VERSION"] || "default"
@@ -9,17 +9,14 @@ rails = case rails_version
         when "master"
           {github: "rails/rails"}
         when "default"
-          "~> 5.2"
+          "~> 8.0"
         else
           "~> #{rails_version}"
         end
 
 gem "rails", rails
-gem 'active_model_otp'
 
-if Gem::Version.new(RUBY_VERSION) >= Gem::Version.new('2.2.1')
-  gem "test-unit", "~> 3.0"
-end
+gem "test-unit", "~> 3.0"
 
 group :test, :development do
   gem 'sqlite3'
